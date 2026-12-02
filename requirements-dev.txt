@@ -1,0 +1,7 @@
+# Development environment (Python 3.14):
+#   uv venv --python 3.14 .venv && uv pip install --python .venv/bin/python -r requirements-dev.txt
+bleak==3.0.2
+pytest==9.2.0
+pytest-asyncio==1.5.0
+# The ESPHome version the component is compiled and run against.
+esphome==2026.11.1

@@ -1,0 +1,177 @@
+# ESPHome package: one iLuv SmartShaker 3 on the device that includes this file.
+#
+# The device: iLuv SmartShaker 3 (model SMSHAKER3BK), a bed shaker. It advertises
+# as "SmartShaker3" from a random static address. What is known about it, all of
+# it reverse-engineered, is at the top of components/iluv_smartshaker/protocol.h.
+#
+# To attach a shaker to this host: the host runs this package with the shaker's
+# address; then someone holds the shaker's snooze button for 10 seconds (the LED
+# blinks blue). The host connects and pairs by itself within seconds, and the
+# shaker then accepts no other central. Restart and OTA keep the bond; erasing
+# the host's flash loses it and needs the button again.
+#
+# The including YAML supplies:
+#   - esp32_ble_tracker (the package assumes nothing about when it scans);
+#   - a time component in the shaker's timezone (the shaker's clock is set from it);
+#   - the native API (the package adds one action to it);
+#   - external_components with this repository's `components` folder;
+#   - these substitutions:
+#       smartshaker_mac          Bluetooth address of the shaker
+#       smartshaker_device_name  name of the sub-device, e.g. "Bedroom Bed Shaker"
+#       smartshaker_area         area of the sub-device, e.g. "Bedroom"
+#       smartshaker_time_id      id of the host's time component
+#
+# Every entity sits on the sub-device, so none lands in the area of the host,
+# and its entity id does not change when the shaker moves to another host.
+#
+# Two alarm slots. A slot is four entities: on/off, time, days, strength. To add
+# a slot, add one entry to each of the four lists; the position in a list is the
+# slot.
+
+esphome:
+  areas:
+    - id: smartshaker_area
+      name: ${smartshaker_area}
+  devices:
+    - id: smartshaker_device
+      name: ${smartshaker_device_name}
+      area_id: smartshaker_area
+      relation: via   # a separate device reached through the host, not a part of it
+
+ble_client:
+  - id: smartshaker_client
+    mac_address: ${smartshaker_mac}
+
+iluv_smartshaker:
+  - id: smartshaker_hub
+    ble_client_id: smartshaker_client
+    time_id: ${smartshaker_time_id}
+
+# For automations: a vibration of a given length and strength that leaves the
+# numbers a person set alone. The service name carries the host's name, so
+# Home Assistant calls it through one script.
+api:
+  actions:
+    - action: smartshaker_vibrate
+      variables:
+        duration: int   # seconds, 1..60
+        strength: int   # 1..5
+      then:
+        - iluv_smartshaker.vibrate:
+            id: smartshaker_hub
+            duration: !lambda 'return duration;'
+            strength: !lambda 'return strength;'
+
+button:
+  - platform: iluv_smartshaker
+    iluv_smartshaker_id: smartshaker_hub
+    pulse:
+      name: Pulse
+      device_id: smartshaker_device
+    vibrate:
+      name: Vibrate
+      device_id: smartshaker_device
+    stop_vibration:
+      name: Stop vibration
+      device_id: smartshaker_device
+
+switch:
+  - platform: iluv_smartshaker
+    iluv_smartshaker_id: smartshaker_hub
+    alarms:
+      - name: Alarm 1
+        device_id: smartshaker_device
+      - name: Alarm 2
+        device_id: smartshaker_device
+
+datetime:
+  - platform: iluv_smartshaker
+    iluv_smartshaker_id: smartshaker_hub
+    alarm_times:
+      - name: Alarm 1 time
+        device_id: smartshaker_device
+      - name: Alarm 2 time
+        device_id: smartshaker_device
+
+select:
+  - platform: iluv_smartshaker
+    iluv_smartshaker_id: smartshaker_hub
+    alarm_days:
+      - name: Alarm 1 days
+        device_id: smartshaker_device
+      - name: Alarm 2 days
+        device_id: smartshaker_device
+
+number:
+  - platform: iluv_smartshaker
+    iluv_smartshaker_id: smartshaker_hub
+    alarm_strengths:
+      - name: Alarm 1 strength
+        device_id: smartshaker_device
+      - name: Alarm 2 strength
+        device_id: smartshaker_device
+    vibration_strength:
+      name: Vibration strength
+      device_id: smartshaker_device
+    vibration_duration:
+      name: Vibration duration
+      device_id: smartshaker_device
+    snooze_interval:
+      name: Snooze interval
+      device_id: smartshaker_device
+
+event:
+  - platform: iluv_smartshaker
+    iluv_smartshaker_id: smartshaker_hub
+    alarm:
+      name: Alarm
+      device_id: smartshaker_device
+
+binary_sensor:
+  - platform: iluv_smartshaker
+    iluv_smartshaker_id: smartshaker_hub
+    connected:
+      name: Connected
+      device_id: smartshaker_device
+    alarms_silenced:
+      name: Alarms silenced
+      device_id: smartshaker_device
+    power:
+      name: Power
+      device_id: smartshaker_device
+    charging:
+      name: Charging
+      device_id: smartshaker_device
+
+text_sensor:
+  - platform: ble_client
+    ble_client_id: smartshaker_client
+    name: Software revision
+    device_id: smartshaker_device
+    service_uuid: "180A"
+    characteristic_uuid: "2A28"
+    entity_category: diagnostic
+    update_interval: 12h
+
+sensor:
+  - platform: ble_client
+    type: characteristic
+    ble_client_id: smartshaker_client
+    name: Battery
+    device_id: smartshaker_device
+    service_uuid: "180F"
+    characteristic_uuid: "2A19"
+    device_class: battery
+    unit_of_measurement: "%"
+    state_class: measurement
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 15min
+
+  - platform: ble_client
+    type: rssi
+    ble_client_id: smartshaker_client
+    name: Signal strength
+    device_id: smartshaker_device
+    entity_category: diagnostic
+    update_interval: 60s

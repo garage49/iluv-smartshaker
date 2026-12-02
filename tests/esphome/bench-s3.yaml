@@ -1,0 +1,133 @@
+# Bench firmware for an ESP32-S3 with a shaker in hand.
+#
+#   .venv/bin/esphome run tests/esphome/bench-s3.yaml     # flash over USB, then show logs
+#
+# It carries what loads the radio and the CPU on a Bluetooth proxy that also
+# hosts the shaker: an active bluetooth_proxy, continuous active scanning, a
+# second BLE component, improv_ble. The ESP32-S3 has two cores; a single-core
+# host (ESP32-C3) is not proven by this file.
+#
+# Wi-Fi is provisioned on the device (Improv over BLE or over the USB cable, or
+# the fallback access point), so this file holds no credentials. The shaker's
+# address and the timezone come from tests/esphome/secrets.yaml, which is not in
+# the repository:
+#
+#   smartshaker_mac: "AA:BB:CC:DD:EE:FF"
+#   timezone: "Europe/London"
+
+substitutions:
+  smartshaker_mac: !secret smartshaker_mac
+  smartshaker_device_name: "Bench Bed Shaker"
+  smartshaker_area: "Bench"
+  smartshaker_time_id: bench_time
+
+esphome:
+  name: smartshaker-bench
+  friendly_name: SmartShaker Bench
+  min_version: 2026.10.0
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: ESP32S3
+  framework:
+    type: esp-idf
+    version: recommended
+    sdkconfig_options:
+      CONFIG_BT_BLE_42_FEATURES_SUPPORTED: y
+      CONFIG_BT_BLE_50_FEATURES_SUPPORTED: y
+      CONFIG_ESP_TASK_WDT_TIMEOUT_S: "10"
+
+logger:
+  level: DEBUG
+  hardware_uart: UART0   # the devkit's UART port (USB-serial bridge); the default is the native USB port
+
+api:
+  custom_services: true
+  homeassistant_services: true
+  # Bench only: raw frames to FFD1, callable over the native API.
+  actions:
+    - action: shaker_write_frame
+      variables: {data: "int[]"}
+      then:
+        - iluv_smartshaker.write_frame:
+            id: smartshaker_hub
+            data: !lambda 'return std::vector<uint8_t>(data.begin(), data.end());'
+
+# The client that connects to the native API supplies the time (a tool using
+# aioesphomeapi, when no Home Assistant has adopted the board).
+time:
+  - platform: homeassistant
+    id: bench_time
+    timezone: !secret timezone
+
+ota:
+  - platform: esphome
+
+wifi:
+  ap: {}
+
+captive_portal:
+
+improv_ble:
+  authorizer: none
+
+# Not on the outlets: lets the bench board take its Wi-Fi over the USB cable.
+improv_serial:
+
+web_server:
+  port: 80
+
+# The proxy's three slots plus the shaker's ble_client.
+esp32_ble:
+  max_connections: 4
+
+esp32_ble_tracker:
+  scan_parameters:
+    continuous: true
+    active: true
+    interval: 320ms
+    window: 300ms
+
+bluetooth_proxy:
+  active: true
+
+external_components:
+  - source: github://NicoIIT/esphome-ble_adv_proxy@a6bd7d1d9709c1afd5e5e32eb076a010fb734a26
+    components: [ble_adv_proxy]
+  - source:
+      type: local
+      path: ../../components
+
+ble_adv_proxy:
+  use_max_tx_power: true
+
+packages:
+  smartshaker: !include ../../packages/smartshaker.yaml
+
+binary_sensor:
+  - platform: status
+    name: Status
+    entity_category: diagnostic
+
+sensor:
+  - platform: uptime
+    name: Uptime
+    entity_category: diagnostic
+  - platform: wifi_signal
+    name: WiFi signal
+    update_interval: 60s
+    entity_category: diagnostic
+
+# Bench only: lets a tool take the link to the shaker down and up again.
+switch:
+  - platform: ble_client
+    ble_client_id: smartshaker_client
+    name: Shaker link
+
+button:
+  - platform: restart
+    name: Restart
+    entity_category: config
+  - platform: safe_mode
+    name: Safe mode
+    entity_category: config

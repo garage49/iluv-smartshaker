@@ -1,0 +1,44 @@
+# The package alone on the outlets' target: ESP32-C3, esp-idf, ESPHome 2026.11.1.
+# Compiled for every tag:
+#   .venv/bin/esphome compile tests/esphome/minimal.yaml
+
+substitutions:
+  smartshaker_mac: "02:00:00:00:00:01"   # not a real device; this file is only compiled
+  smartshaker_device_name: "Test Room Bed Shaker"
+  smartshaker_area: "Test Room"
+  smartshaker_time_id: test_time
+
+esphome:
+  name: smartshaker-minimal
+  min_version: 2026.10.0
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: ESP32C3
+  flash_size: 4MB
+  flash_mode: dio
+  framework:
+    type: esp-idf
+    version: recommended
+
+logger:
+
+esp32_ble_tracker:
+
+time:
+  - platform: sntp
+    id: test_time
+
+# Needed by sntp and the API; this file is only compiled.
+wifi:
+  ap: {}
+
+api:
+
+external_components:
+  - source:
+      type: local
+      path: ../../components
+
+packages:
+  smartshaker: !include ../../packages/smartshaker.yaml
